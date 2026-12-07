@@ -84,7 +84,12 @@ impl SvmSimulatorState {
                     if w.balance_lamports < rent_lamports + 5000 {
                         return Err("Saldo insuficiente para pagar o aluguel de rent-exemption.".to_string());
                     }
-                    w.balance_lamports -= rent_lamports + 5000; // Aluguel + taxa de tx de 5000 lamports
+                    let total_debit = rent_lamports
+                      .checked_add(5000)
+                      .ok_or_else(|| "Overflow ao calcular custo total de inicializacao.".to_string())?;
+                    w.balance_lamports = w.balance_lamports
+                      .checked_sub(total_debit)
+                      .ok_or_else(|| "Underflow ao debitar saldo da carteira.".to_string())?; // Aluguel + taxa de tx de 5000 lamports
                 }
 
                 self.counter_account = Some(AccountMemoryState {
@@ -301,7 +306,9 @@ impl SvmSimulatorState {
 
                 let refund_lamports = counter.lamports;
                 if let Some(w) = self.wallets.iter_mut().find(|w| w.pubkey == signer_pubkey) {
-                    w.balance_lamports += refund_lamports;
+                    w.balance_lamports = w.balance_lamports
+                      .checked_add(refund_lamports)
+                      .ok_or_else(|| "Overflow ao reembolsar lamports na carteira.".to_string())?;
                 }
                 self.counter_account = None;
 
